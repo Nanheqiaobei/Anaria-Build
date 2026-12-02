@@ -476,7 +476,6 @@ internal fun ThemeSettingsChatTab(
     val bubbleShowAvatarInput = values.requiredBoolean("bubble_show_avatar")
     val bubbleWideLayoutEnabledInput = values.requiredBoolean("bubble_wide_layout_enabled")
 val cursorUserBubbleFollowThemeInput = values.requiredBoolean("cursor_user_bubble_follow_theme")
-    val cursorUserBubbleColorInput =
     val cursorUserBubbleColorInput = values.int("cursor_user_bubble_color") ?: defaultCursorUserBubbleColor
     val bubbleUserBubbleColorInput = values.int("bubble_user_bubble_color") ?: defaultBubbleUserBubbleColor
     val bubbleAiBubbleColorInput = values.int("bubble_ai_bubble_color") ?: defaultBubbleAiBubbleColor
