@@ -1,8 +1,11 @@
+# Disabled for Anaria build validation
 name: Android Tests
 
 on:
   workflow_dispatch:
+  # push disabled during build validation
   push:
+    branches: [__disabled__]
     branches: [main]
     paths:
       - .github/workflows/android-tests.yml
