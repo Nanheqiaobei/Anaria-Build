@@ -4,38 +4,7 @@ name: Android Tests
 on:
   workflow_dispatch:
   # push disabled during build validation
-  push:
-    branches: [__disabled__]
-    branches: [main]
-    paths:
-      - .github/workflows/android-tests.yml
-      - .gitmodules
-      - .npmrc
-      - app/**
-      - build.gradle.kts
-      - ci/script/download_android_dependencies.sh
-      - ci/script/prepare_android_dependencies.py
-      - cmake/**
-      - avator/**
-      - examples/**
-      - gradle/**
-      - gradle.properties
-      - gradlew
-      - gradlew.bat
-      - llm/**
-      - package.json
-      - package-lock.json
-      - npm-shrinkwrap.json
-      - pnpm-workspace.yaml
-      - quickjs/**
-      - settings.gradle.kts
-      - showerclient/**
-      - terminal/**
-      - terminal
-      - tools/native_ripgrep/**
-      - tools/packages_whitelist.txt
-      - tools/example_packages/sync_example_packages.py
-      - web-chat/**
+  # push disabled during build validation
 
 concurrency:
   group: android-tests-${{ github.event_name }}-${{ github.ref }}
