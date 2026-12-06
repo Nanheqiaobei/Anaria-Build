@@ -408,6 +408,7 @@ fun OperitApp(
         NavItem.Toolbox,
         NavItem.ShizukuCommands,
         NavItem.Workflow,
+        NavItem.BotBridge,
         NavItem.Settings,
         NavItem.Help,
         NavItem.About
