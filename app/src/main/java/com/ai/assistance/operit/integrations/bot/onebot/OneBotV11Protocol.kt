@@ -44,6 +44,13 @@ object OneBotV11Protocol {
         val selfId: String?
     ) {
         val isGroup: Boolean get() = messageType == "group"
+
+        /** 群名片优先，其次昵称，最后用 QQ 号 */
+        val senderName: String
+            get() =
+                card?.takeIf(String::isNotBlank)
+                    ?: nickname.takeIf(String::isNotBlank)
+                    ?: userId
     }
 
     /** 动作回包 */
@@ -139,7 +146,7 @@ object OneBotV11Protocol {
 
         return when (messageElement) {
             is JsonArray -> extractFromSegments(messageElement, selfId)
-            is JsonPrimitive -> extractFromCqString(messageElement.contentOrNull().orEmpty(), selfId)
+            is JsonPrimitive -> extractFromCqString(messageElement.contentOrNull.orEmpty(), selfId)
             else -> Triple("", 0, null)
         }
     }
