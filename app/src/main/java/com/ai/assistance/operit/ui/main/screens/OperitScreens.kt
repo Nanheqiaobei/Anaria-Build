@@ -26,6 +26,7 @@ import androidx.navigation.NavController
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.ui.common.NavItem
 import com.ai.assistance.operit.ui.features.about.screens.AboutScreen
+import com.ai.assistance.operit.ui.features.botbridge.BotBridgeScreen
 import com.ai.assistance.operit.ui.features.assistant.screens.AssistantConfigScreen
 import com.ai.assistance.operit.ui.features.chat.screens.AIChatScreen
 import com.ai.assistance.operit.ui.features.chat.screens.ChatHomeScreen
@@ -610,6 +611,22 @@ sealed class Screen(
                 onGestureConsumed: (Boolean) -> Unit
         ) {
             ShizukuDemoScreen(navigateTo = navigateTo)
+        }
+    }
+
+    data object BotBridge :
+            Screen(navItem = NavItem.BotBridge, titleRes = R.string.nav_bot_bridge) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            BotBridgeScreen(onBackPressed = onGoBack)
         }
     }
 

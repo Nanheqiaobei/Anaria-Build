@@ -158,6 +158,14 @@ object ScreenRouteRegistry {
                 order = 30
             ),
             hostEntryDefinition(
+                entryId = "main.bot_bridge",
+                screen = Screen.BotBridge,
+                surface = NavigationSurface.MAIN_SIDEBAR_TOOLS,
+                launchNavItem = NavItem.BotBridge,
+                icon = NavItem.BotBridge.icon,
+                order = 35
+            ),
+            hostEntryDefinition(
                 entryId = "main.settings",
                 screen = Screen.Settings,
                 surface = NavigationSurface.MAIN_SIDEBAR_SYSTEM,

@@ -44,6 +44,9 @@ import com.ai.assistance.operit.data.preferences.ExternalHttpApiConfig
 import com.ai.assistance.operit.data.preferences.ExternalHttpApiPreferences
 import com.ai.assistance.operit.integrations.http.ExternalChatHttpServer
 import com.ai.assistance.operit.integrations.http.ExternalChatHttpState
+import com.ai.assistance.operit.integrations.bot.core.BotBridgeState
+import com.ai.assistance.operit.integrations.bot.core.BotChannelPreferences
+import com.ai.assistance.operit.integrations.bot.core.BotRuntime
 import com.ai.assistance.operit.services.FloatingChatService
 import com.ai.assistance.operit.services.UIDebuggerService
 import com.ai.assistance.operit.data.preferences.DisplayPreferencesManager
@@ -135,6 +138,10 @@ class AIForegroundService : Service() {
             "com.ai.assistance.operit.action.START_OR_REFRESH_EXTERNAL_HTTP"
         private const val ACTION_STOP_EXTERNAL_HTTP =
             "com.ai.assistance.operit.action.STOP_EXTERNAL_HTTP"
+        private const val ACTION_START_OR_REFRESH_BOT_BRIDGE =
+            "com.ai.assistance.operit.action.START_OR_REFRESH_BOT_BRIDGE"
+        private const val ACTION_STOP_BOT_BRIDGE =
+            "com.ai.assistance.operit.action.STOP_BOT_BRIDGE"
 
         @Volatile
         private var lastRequestedImeVisible: Boolean = false
@@ -144,6 +151,8 @@ class AIForegroundService : Service() {
         private val activeReplyNotificationTags = ConcurrentHashMap.newKeySet<String>()
         private val externalHttpStateFlow = MutableStateFlow(ExternalChatHttpState())
         val externalHttpState = externalHttpStateFlow.asStateFlow()
+        private val botBridgeStateFlow = MutableStateFlow(BotBridgeState())
+        val botBridgeState = botBridgeStateFlow.asStateFlow()
         
         // Intent extras keys
         const val EXTRA_CHARACTER_NAME = "extra_character_name"
@@ -446,6 +455,16 @@ class AIForegroundService : Service() {
             startServiceForAction(context, ACTION_START_OR_REFRESH_EXTERNAL_HTTP)
         }
 
+        fun ensureRunningForBotBridge(context: Context) {
+            startServiceForAction(context, ACTION_START_OR_REFRESH_BOT_BRIDGE)
+        }
+
+        fun stopBotBridge(context: Context) {
+            botBridgeStateFlow.value = botBridgeStateFlow.value.copy(isRunning = false)
+            if (!isRunning.get()) return
+            startServiceForAction(context, ACTION_STOP_BOT_BRIDGE)
+        }
+
         fun refreshBackgroundKeepAlive(context: Context) {
             val appContext = context.applicationContext
             val keepAliveEnabled = runCatching {
@@ -516,7 +535,15 @@ class AIForegroundService : Service() {
                     config.enabled && ExternalHttpApiPreferences.isValidPort(config.port)
                 }
             }.getOrDefault(false)
-            return alwaysListeningEnabled || backgroundKeepAliveEnabled || externalHttpEnabled
+            val botBridgeEnabled = runCatching {
+                runBlocking {
+                    BotChannelPreferences.getInstance(appContext).isEnabled()
+                }
+            }.getOrDefault(false)
+            return alwaysListeningEnabled ||
+                backgroundKeepAliveEnabled ||
+                externalHttpEnabled ||
+                botBridgeEnabled
         }
     }
 
@@ -735,6 +762,7 @@ class AIForegroundService : Service() {
 
     private var wakeMonitorJob: Job? = null
     private var externalHttpMonitorJob: Job? = null
+    private var botBridgeMonitorJob: Job? = null
     private var wakeListeningJob: Job? = null
     private var wakeResumeJob: Job? = null
 
@@ -906,7 +934,15 @@ class AIForegroundService : Service() {
     private fun stopSelfIfIdle(ignoreAppForeground: Boolean = false) {
         val alwaysListeningEnabled = wakeListeningEnabled || isAlwaysListeningEnabledNow()
         val externalHttpEnabled = externalHttpStateFlow.value.isRunning || isExternalHttpEnabledNow()
-        if (isAiBusy || alwaysListeningEnabled || backgroundKeepAliveEnabled || externalHttpEnabled) {
+        val botBridgeEnabled = botBridgeStateFlow.value.isRunning || runCatching {
+            runBlocking { BotChannelPreferences.getInstance(applicationContext).isEnabled() }
+        }.getOrDefault(false)
+        if (isAiBusy ||
+            alwaysListeningEnabled ||
+            backgroundKeepAliveEnabled ||
+            externalHttpEnabled ||
+            botBridgeEnabled
+        ) {
             return
         }
         if (!ignoreAppForeground && ActivityLifecycleManager.getCurrentActivity() != null) {
@@ -947,6 +983,7 @@ class AIForegroundService : Service() {
         observeChatRuntimeStats()
         startWakeMonitoring()
         startExternalHttpMonitoring()
+        startBotBridgeMonitoring()
         AppLogger.d(TAG, "AI 前台服务已启动。")
     }
 
@@ -1170,6 +1207,17 @@ class AIForegroundService : Service() {
             return START_NOT_STICKY
         }
 
+        if (intent?.action == ACTION_START_OR_REFRESH_BOT_BRIDGE) {
+            BotRuntime.ensureStarted(applicationContext, "service action")
+            return START_STICKY
+        }
+
+        if (intent?.action == ACTION_STOP_BOT_BRIDGE) {
+            BotRuntime.stop("service action")
+            stopSelfIfIdle(ignoreAppForeground = true)
+            return START_NOT_STICKY
+        }
+
         if (intent?.action == ACTION_TOGGLE_WAKE_LISTENING) {
             AppLogger.d(TAG, "收到 ACTION_TOGGLE_WAKE_LISTENING")
             serviceScope.launch {
@@ -1293,6 +1341,9 @@ class AIForegroundService : Service() {
             ),
             refreshNotification = false
         )
+        botBridgeMonitorJob?.cancel()
+        botBridgeMonitorJob = null
+        BotRuntime.stop("foreground service destroyed")
         super.onDestroy()
         isRunning.set(false)
         updateAiBusyState(false)
@@ -1354,6 +1405,31 @@ class AIForegroundService : Service() {
                     } else {
                         stopExternalHttpServer(portOverride = port, lastError = null)
                         stopSelfIfIdle(ignoreAppForeground = true)
+                    }
+                }
+            }
+    }
+
+    private fun startBotBridgeMonitoring() {
+        if (botBridgeMonitorJob?.isActive == true) return
+
+        botBridgeMonitorJob =
+            serviceScope.launch {
+                launch {
+                    BotRuntime.state.collect { newState ->
+                        botBridgeStateFlow.value = newState
+                        refreshServiceNotification()
+                    }
+                }
+                launch {
+                    BotChannelPreferences.getInstance(applicationContext).enabledFlow.collectLatest { enabled ->
+                        AppLogger.d(TAG, "Bot bridge config updated: enabled=$enabled")
+                        if (enabled) {
+                            BotRuntime.ensureStarted(applicationContext, "foreground service")
+                        } else {
+                            BotRuntime.stop("disabled by preference")
+                            stopSelfIfIdle(ignoreAppForeground = true)
+                        }
                     }
                 }
             }
